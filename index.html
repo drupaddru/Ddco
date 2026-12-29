@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DMA Studio - Direct Memory Access</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#0f172a;color:#e2e8f0;text-align:center}
+h1{margin:12px 0 0;font-size:22px}p.sub{margin:4px;color:#94a3b8;font-size:13px}
+svg{width:96%;max-width:900px;background:#1e293b;border-radius:12px;margin-top:8px}
+.box{fill:#334155;stroke:#64748b;stroke-width:2;transition:.4s}.box.on{fill:#0e7490;stroke:#22d3ee}
+text{fill:#e2e8f0;font-size:14px;text-anchor:middle}.bus{stroke:#475569;stroke-width:6}
+.bus.on{stroke:#facc15}.sig{fill:#f97316;opacity:0}.sig.on{opacity:1}
+#msg{max-width:860px;margin:10px auto;padding:12px;background:#1e293b;border-radius:10px;min-height:48px;font-size:16px}
+button{background:#0891b2;color:#fff;border:0;padding:10px 16px;margin:4px;border-radius:8px;font-size:15px;cursor:pointer}
+</style></head><body>
+<h1>DMA Studio</h1><p class="sub">Direct Memory Access, step by step</p>
+<svg viewBox="0 0 900 330">
+<line id="bus" class="bus" x1="60" y1="170" x2="840" y2="170"/>
+<rect id="cpu" class="box" x="60" y="30" width="150" height="80" rx="10"/><text x="135" y="76">CPU</text>
+<rect id="dma" class="box" x="270" y="30" width="170" height="80" rx="10"/><text x="355" y="62">DMA Controller</text><text id="regs" x="355" y="88" style="font-size:12px">Addr: -  Count: -</text>
+<rect id="mem" class="box" x="500" y="30" width="150" height="80" rx="10"/><text x="575" y="76">Main Memory</text>
+<rect id="dev" class="box" x="700" y="30" width="140" height="80" rx="10"/><text x="770" y="76">Disk (I/O)</text>
+<line x1="135" y1="110" x2="135" y2="170" class="bus"/><line x1="355" y1="110" x2="355" y2="170" class="bus"/>
+<line x1="575" y1="110" x2="575" y2="170" class="bus"/><line x1="770" y1="110" x2="770" y2="170" class="bus"/>
+<text id="sig" x="450" y="230" style="font-size:20px;fill:#f97316;font-weight:bold"></text>
+<circle id="dot" class="sig" r="10" cx="770" cy="170"/>
+<text id="cpustate" x="135" y="290" style="font-size:15px"></text>
+<text id="cnt" x="600" y="290" style="font-size:15px"></text>
+</svg>
+<div id="msg">Press Play to start.</div>
+<div><button onclick="prev()">Prev</button><button onclick="play()">Play</button><button onclick="next()">Next</button><button onclick="reset()">Reset</button></div>
+<script>
+var steps=[
+{t:"Step 1: The CPU programs the DMA controller. It gives the starting memory address and the number of words to move. Then the CPU goes back to its own work.",on:["cpu","dma"],sig:"",regs:"Addr: 2000  Count: 4",cpu:"CPU: programming DMA",n:4},
+{t:"Step 2: The disk has data ready. It raises DREQ, a data request, to the DMA controller.",on:["dev","dma"],sig:"DREQ",cpu:"CPU: running program",n:4},
+{t:"Step 3: The DMA controller asks the CPU for the bus. It sends a bus request signal, called HOLD or BR.",on:["dma","cpu"],sig:"BUS REQUEST (HOLD)",cpu:"CPU: running program",n:4},
+{t:"Step 4: The CPU finishes its current bus cycle, lets go of the bus, and sends back a grant signal. Now the DMA controller is the bus master.",on:["cpu","dma"],sig:"BUS GRANT (HLDA)",cpu:"CPU: bus released",n:4,bus:1},
+{t:"Step 5: The disk word moves straight into memory over the bus. The CPU is not involved. The address goes up and the count goes down.",on:["dev","dma","mem"],sig:"Word 1 -> M[2000]",regs:"Addr: 2001  Count: 3",cpu:"CPU: idle on bus",n:3,bus:1,dot:1},
+{t:"Step 6: The same thing repeats for each word, one cycle at a time. This is cycle stealing, or burst mode if it takes the bus for a whole block.",on:["dev","dma","mem"],sig:"Words 2, 3, 4 -> memory",regs:"Addr: 2004  Count: 0",cpu:"CPU: idle on bus",n:0,bus:1,dot:1},
+{t:"Step 7: The count hits zero. The DMA controller releases the bus and sends an interrupt to the CPU, saying the transfer is done.",on:["dma","cpu"],sig:"INTERRUPT",cpu:"CPU: handling interrupt",n:0},
+{t:"Done. The CPU only worked at the start and the end. That is why DMA is faster than moving every word through the CPU.",on:["cpu","mem"],sig:"",cpu:"CPU: back to work",n:0}
+];
+var i=-1,timer=null,ids=["cpu","dma","mem","dev"];
+function show(k){i=k;var s=steps[k];
+ids.forEach(function(d){document.getElementById(d).setAttribute("class","box"+(s.on.indexOf(d)>=0?" on":""))});
+document.getElementById("bus").setAttribute("class","bus"+(s.bus?" on":""));
+document.getElementById("dot").setAttribute("class","sig"+(s.dot?" on":""));
+document.getElementById("sig").textContent=s.sig;
+if(s.regs)document.getElementById("regs").textContent=s.regs;
+document.getElementById("cpustate").textContent=s.cpu;
+document.getElementById("cnt").textContent="Words left: "+s.n;
+document.getElementById("msg").textContent=s.t;
+if(window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(s.t))}}
+function next(){if(i<steps.length-1)show(i+1);else stop()}
+function prev(){if(i>0)show(i-1)}
+function stop(){clearInterval(timer);timer=null}
+function play(){stop();if(i>=steps.length-1)i=-1;next();timer=setInterval(next,8000)}
+function reset(){stop();i=-1;if(window.speechSynthesis)speechSynthesis.cancel();ids.forEach(function(d){document.getElementById(d).setAttribute("class","box")});document.getElementById("msg").textContent="Press Play to start.";document.getElementById("sig").textContent="";document.getElementById("regs").textContent="Addr: -  Count: -";document.getElementById("cnt").textContent="";document.getElementById("cpustate").textContent=""}
+</script></body></html>
